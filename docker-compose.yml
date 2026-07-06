@@ -1,0 +1,67 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    environment:
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-change-me}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me}
+      SOURCE_BASE_URL: ${SOURCE_BASE_URL:-https://mikanani.me}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////data/app.db}
+      QB_BASE_URL: ${QB_BASE_URL:-http://qbittorrent:8080}
+      QB_USERNAME: ${QB_USERNAME:-admin}
+      QB_PASSWORD: ${QB_PASSWORD:-adminadmin}
+      QB_CATEGORY: ${QB_CATEGORY:-anime-rss}
+      # Downloads land in a staging dir inside the shared folder; finished
+      # episodes are moved + renamed into the Jellyfin library (no seeding).
+      STAGING_PATH: ${STAGING_PATH:-/media/Temp/anime-rss}
+      DOWNLOADS_PATH: ${DOWNLOADS_PATH:-/media/Temp/anime-rss}
+      JELLYFIN_LIBRARY_PATH: ${JELLYFIN_LIBRARY_PATH:-/media/Anime}
+      POLLING_INTERVAL_SECONDS: ${POLLING_INTERVAL_SECONDS:-900}
+      AUTO_DOWNLOAD_ENABLED: ${AUTO_DOWNLOAD_ENABLED:-true}
+      QB_WEBHOOK_TOKEN: ${QB_WEBHOOK_TOKEN:-change-this-webhook-token}
+    ports:
+      - "${APP_PORT:-8810}:8000"
+    volumes:
+      - ./data:/data
+      - ${MEDIA_ROOT:-/media}:/media
+    restart: unless-stopped
+    depends_on:
+      - qbittorrent
+
+  qbittorrent:
+    image: ddsderek/qbittorrentee:latest
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Asia/Shanghai}
+      WEBUI_PORT: 8080
+      BT_PORT: ${BT_PORT:-6881}
+      # Same token as the backend, read by /data/on-complete.sh.
+      QB_WEBHOOK_TOKEN: ${QB_WEBHOOK_TOKEN:-change-this-webhook-token}
+    volumes:
+      # qBittorrent EE stores its config under /data (not /config).
+      - ./data/qbittorrent:/data
+      # Same shared folder, same mount point as the backend so the paths the
+      # backend hands qB resolve to the same files.
+      - ${MEDIA_ROOT:-/media}:/media
+    ports:
+      - "${QB_PORT:-8811}:8080"
+      - "${BT_PORT:-6881}:${BT_PORT:-6881}"
+      - "${BT_PORT:-6881}:${BT_PORT:-6881}/udp"
+    restart: unless-stopped
+
+  jellyfin:
+    image: lscr.io/linuxserver/jellyfin:latest
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/jellyfin:/config
+      - ${MEDIA_ROOT:-/media}:/media
+    ports:
+      - "${JELLYFIN_PORT:-8812}:8096"
+    restart: unless-stopped
